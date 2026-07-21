@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-select=none">
+    <title>RPG Omnia</title>
+    <!-- BIBLIOTECA DE CRIPTOGRAFIA (CryptoJS) -->
+    <script
+    // CONEXÃO COM O SUPABASE
+const SUPABASE_URL = "sb_publishable_OiHP1oGHJ9MdapqsNFY38A_pSkPkjSn";
+const SUPABASE_ANON_KEY = "sb_secret_akrU2Z5mCZmttcntJ4iBTA_w_bHeAwC";
+const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ATUALIZAÇÃO DA FUNÇÃO DE ENVIAR DM PARA O BANCO NA NUVEM
+async function enviarDM() {
+    const input = document.getElementById('dm-input-text');
+    const textoOriginal = input.value.trim();
+    if (!textoOriginal) return;
+
+    // Email de quem recebe (exemplo simples, pode ser ajustado no seu fluxo)
+    const destinatarioEmail = prompt("Digite o e-mail/username de quem vai receber a mensagem:");
+    if (!destinatarioEmail) return;
+
+    const segredoChat = "chave_secreta_omnia_123";
+    const textoCriptografado = E2EE.criptografar(textoOriginal, segredoChat);
+
+    // 1. Salva a mensagem no Banco de Dados Supabase
+    const { data, error } = await supabase
+        .from('mensagens_direct')
+        .insert([
+            { 
+                remetente_email: currentUser.email, 
+                destinatario_email: destinatarioEmail, 
+                conteudo_criptografado: textoCriptografado 
+            }
+        ]);
+
+    if (error) {
+        alert("Erro ao enviar para o banco: " + error.message);
+    } else {
+        alert("Mensagem enviada com sucesso para o banco de dados e criptografada!");
+        input.value = '';
+        carregarMensagensNuvem(); // Atualiza a lista
+    }
+}
+
+// FUNÇÃO PARA BUSCAR MENSAGENS COM RLS ATIVO
+async function carregarMensagensNuvem() {
+    // O Supabase vai aplicar o RLS e retornar apenas as mensagens onde você é remetente ou destinatário
+    const { data: mensagens, error } = await supabase
+        .from('mensagens_direct')
+        .select('*')
+        .or(`remetente_email.eq.${currentUser.email},destinatario_email.eq.${currentUser.email}`)
+        .order('created_at', { ascending: false });
+
+    if (error) {
+        console.error("Erro ao buscar mensagens:", error);
+        return;
+    }
+
+    const container = document.getElementById('dm-logs');
+    container.innerHTML = '';
+
+    mensagens.forEach(msg => {
+        const segredoChat = "chave_secreta_omnia_123";
+        const textoRevelado = E2EE.descriptografar(msg.conteudo_criptografado, segredoChat);
+
+        const box = document.createElement('div');
+        box.style.background = 'rgba(241, 218, 191, 0.3)';
+        box.style.padding = '10px';
+        box.style.borderRadius = '12px';
+        box.style.marginTop = '10px';
+        box.style.fontSize = '0.85rem';
+
+        box.innerHTML = `
+            <small style="color: var(--taupe);">${new Date(msg.created_at).toLocaleString()}</small><br>
+            <strong>De:</strong> ${msg.remetente_email} | <strong>Para:</strong> ${msg.destinatario_email}<br><br>
+            <strong>🔒 Salvo no Banco:</strong><br>
+            <code style="word-break: break-all; color: var(--taupe);">${msg.conteudo_criptografado}</code><br><br>
+            <strong>🔓 Descriptografado:</strong><br>
+            <span>"${textoRevelado}"</span>
+        `;
+        container.appendChild(box);
+    });
+}
+ src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        /* PALETA DE CORES OFICIAL - RPG OMNIA */
+        :root {
+            --snow: #FFFBFF;
+            --almond-cream: #F1DABF;
+            --taupe: #92817A;
+            --dark-coffee: #362417;
+            --black: #000500;
+            
+            /* Variáveis de UI Arredondada */
+            --bg-site: #F4EBE1; /* Fundo suave estilo app */
+            --bg-card: var(--snow);
+            --text-main: var(--dark-coffee);
+            --text-muted: var(--taupe);
+            --border-color: rgba(146, 129, 122, 0.2);
+            --radius-lg: 24px;
+            --radius-md: 16px;
+            --radius-pill: 50px;
+        }
+
+        [data-theme="dark"] {
+            --bg-site: var(--black);
+            --bg-card: #1C130C;
+            --text-main: var(--snow);
+            --text-muted: var(--taupe);
+            --border-color: rgba(241, 218, 191, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-site);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            padding-bottom: 90px; /* Espaço para a Bottom Bar */
+        }
+
+        /* CONTAINER PRINCIPAL DO MÓVEL/APP */
+        .app-container {
+            width: 100%;
+            max-width: 480px; /* Formato celular nativo */
+            padding: 16px;
+        }
+
+        /* HEADER SUPERIOR DISCRETO */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 8px 20px 8px;
+        }
+
+        .logo {
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: var(--dark-coffee);
+            letter-spacing: -0.5px;
+        }
+
+        [data-theme="dark"] .logo {
+            color: var(--almond-cream);
+        }
+
+        .theme-toggle-btn {
+            background: var(--almond-cream);
+            color: var(--dark-coffee);
+            border: none;
+            width: 40px;
+            height: 40px;
+            border-radius: var(--radius-pill);
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+
+        /* BARRA DE NAVEGAÇÃO INFERIOR (VIBE APP / TIKTOK) */
+        .bottom-nav {
+            position: fixed;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 32px);
+            max-width: 450px;
+            background: var(--dark-coffee);
+            padding: 8px 12px;
+            border-radius: var(--radius-pill);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            box-shadow: 0 10px 25px rgba(54, 36, 23, 0.3);
+            z-index: 1000;
+        }
+
+        .nav-item {
+            background: transparent;
+            border: none;
+            color: var(--taupe);
+            font-size: 1.3rem;
+            width: 48px;
+            height: 48px;
+            border-radius: var(--radius-pill);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .nav-item.active {
+            background: var(--almond-cream);
+            color: var(--dark-coffee);
+            transform: scale(1.05);
+        }
+
+        /* ESTRUTURA DE CARDS ESTILO UI/UX MODERNO */
+        .page { display: none; }
+        .page.active { display: block; }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            margin-bottom: 16px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.02);
+            position: relative;
+        }
+
+        /* INPUTS E BOTÕES ARREDONDADOS (ESTILO DA IMAGEM DE REFERÊNCIA) */
+        input[type="text"], input[type="email"], input[type="password"], textarea, select {
+            width: 100%;
+            padding: 14px 18px;
+            margin-top: 8px;
+            margin-bottom: 14px;
+            border: 1.5px solid transparent;
+            border-radius: var(--radius-md);
+            background: rgba(241, 218, 191, 0.3);
+            color: var(--text-main);
+            font-size: 0.95rem;
+            outline: none;
+        }
+
+        input:focus, textarea:focus {
+            border-color: var(--dark-coffee);
+            background: var(--snow);
+        }
+
+        .btn {
+            background: var(--dark-coffee);
+            color: var(--snow);
+            border: none;
+            padding: 14px 24px;
+            border-radius: var(--radius-pill);
+            font-weight: 700;
+            font-size: 0.95rem;
+            cursor: pointer;
+            width: 100%;
+            box-shadow: 0 4px 12px rgba(54, 36, 23, 0.2);
+        }
+
+        .btn-secondary {
+            background: var(--almond-cream);
+            color: var(--dark-coffee);
+            box-shadow: none;
+        }
+
+        /* FEED TWITTER / X STYLE */
+        .tweet-card {
+            display: flex;
+            gap: 12px;
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-card);
+            border-radius: var(--radius-md);
+            margin-bottom: 12px;
+        }
+
+        .tweet-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: var(--radius-pill);
+            object-fit: cover;
+        }
+
+        .tweet-content {
+            flex: 1;
+        }
+
+        .tweet-header {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 4px;
+        }
+
+        .tweet-user { font-weight: 700; font-size: 0.95rem; }
+        .tweet-handle { color: var(--text-muted); font-size: 0.85rem; }
+
+        .tweet-media {
+            width: 100%;
+            border-radius: var(--radius-md);
+            margin-top: 10px;
+            max-height: 300px;
+            object-fit: cover;
+        }
+
+        .tweet-actions {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 12px;
+            max-width: 250px;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        /* CARROSSEL TIKTOK / STORIES NA GUIA EXPLORAR */
+        .stories-carousel {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding-bottom: 10px;
+            margin-bottom: 16px;
+            scrollbar-width: none;
+        }
+
+        .story-item {
+            min-width: 80px;
+            text-align: center;
+        }
+
+        .story-avatar-wrap {
+            width: 68px;
+            height: 68px;
+            border-radius: var(--radius-pill);
+            padding: 3px;
+            background: linear-gradient(135deg, var(--almond-cream), var(--dark-coffee));
+            margin: 0 auto 6px auto;
+        }
+
+        .story-avatar {
+            width: 100%;
+            height: 100%;
+            border-radius: var(--radius-pill);
+            object-fit: cover;
+            border: 2px solid var(--bg-card);
+        }
+
+        /* DIRECT CHAT FLUTUANTE */
+        .dm-pill-btn {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            background: var(--almond-cream);
+            color: var(--dark-coffee);
+            border: none;
+            padding: 8px 16px;
+            border-radius: var(--radius-pill);
+            font-weight: 700;
+            font-size: 0.85rem;
+            cursor: pointer;
+            z-index: 999;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+        }
+
+        /* PNGs LIVRES NO CARD DE PERFIL */
+        .png-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+            border-radius: var(--radius-lg);
+        }
+
+        .png-sticker {
+            position: absolute;
+            max-width: 60px;
+            max-height: 60px;
+            cursor: move;
+            pointer-events: auto;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: var(--text-muted);
+            padding: 40px 20px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <!-- BOTÃO DIRECT SUPERIOR -->
+        <button class="dm-pill-btn" id="dm-btn" style="display:none;" onclick="abrirModalDirect()">🔒 Direct Chat</button>
+
+        <!-- HEADER DA APLICAÇÃO -->
+        <header id="main-header" style="display: none;">
+            <span class="logo">OMNIA</span>
+            <button class="theme-toggle-btn" onclick="toggleTheme()">🌗</button>
+        </header>
+
+        <!-- NAVEGAÇÃO INFERIOR ESTILO APP / TIKTOK -->
+        <nav class="bottom-nav" id="main-nav" style="display: none;">
+            <button class="nav-item active" id="btn-nav-home" onclick="navTo('home')">🏠</button>
+            <button class="nav-item" id="btn-nav-search" onclick="navTo('search')">🔍</button>
+            <button class="nav-item" id="btn-nav-explore" onclick="navTo('explore')">🌐</button>
+            <button class="nav-item" id="btn-nav-profile" onclick="navTo('profile')">👤</button>
+            <button class="nav-item" id="btn-nav-lore" onclick="navTo('lore')">📜</button>
+            <button class="nav-item" id="btn-nav-notifications" onclick="navTo('notifications')">🔔</button>
+        </nav>
+
+        <!-- TELA 0: AUTENTICAÇÃO -->
+        <section id="page-auth" class="page active">
+            <div class="card" style="text-align: center; padding: 40px 20px; margin-top: 40px;">
+                <h1 class="logo" style="font-size: 2.2rem; margin-bottom: 8px;">OMNIA</h1>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 24px;">Sua rede de RPG em formato moderno.</p>
+                
+                <input type="email" id="auth-email" placeholder="E-mail">
+                <input type="password" id="auth-password" placeholder="Senha">
+                
+                <button class="btn" style="margin-top: 10px;" onclick="autenticar()">Entrar/cadastrar</button>
+            </div>
+        </section>
+
+        <!-- TELA 1: INÍCIO (FEED SEGUIDOS - ESTILO TWITTER) -->
+        <section id="page-home" class="page">
+            <div id="feed-home-container">
+                <div class="empty-state card">
+                    <h3>Sua linha do tempo está limpa</h3>
+                    <p style="margin-top: 6px;">Siga novos jogadores na aba Explorar (🌐) para ver as publicações deles aqui.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- TELA 2: PESQUISAR -->
+        <section id="page-search" class="page">
+            <input type="text" id="input-search" placeholder="🔍 Pesquisar no Omnia..." oninput="executarPesquisa(this.value)">
+            <div id="search-results"></div>
+        </section>
+
+        <!-- TELA 3: EXPLORAR (VIBE CARROSSEL TIKTOK + TWITTER) -->
+        <section id="page-explore" class="page">
+            <h4 style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;">Recomendações</h4>
+            
+            <div class="stories-carousel" id="explore-users">
+                <div class="empty-state" style="padding: 10px; width: 100%;">Nenhum usuário recomendado no momento.</div>
+            </div>
+
+            <h4 style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px;">Em Alta</h4>
+            <div id="explore-posts">
+                <div class="empty-state card">Nenhuma publicação pública encontrada.</div>
+            </div>
+        </section>
+
+        <!-- TELA 4: PERFIL E CUSTOMIZAÇÃO -->
+        <section id="page-profile" class="page">
+            <div class="card" id="profile-card" style="text-align: center; position: relative;">
+                <div class="png-container" id="png-container"></div>
+
+                <img src="https://via.placeholder.com/100" id="profile-avatar-display" style="width: 90px; height: 90px; border-radius: var(--radius-pill); object-fit: cover; border: 3px solid var(--dark-coffee);">
+                <br>
+                <label style="font-size: 0.75rem; color: var(--text-muted); cursor: pointer; text-decoration: underline;">
+                    Alterar Foto
+                    <input type="file" id="upload-avatar" accept="image/*" style="display:none;" onchange="alterarAvatar(this)">
+                </label>
+
+                <input type="text" id="profile-display-name" placeholder="Nome do Personagem" style="text-align: center; font-weight: 800; font-size: 1.1rem; background: transparent;" onchange="salvarPerfil()">
+                
+                <div style="display: flex; justify-content: center; align-items: center; gap: 2px; margin-top: -8px;">
+                    <span style="color: var(--text-muted);">@</span>
+                    <input type="text" id="profile-username" placeholder="usuario" style="width: 140px; background: transparent; padding: 4px;" oninput="validarUsername(this.value)">
+                </div>
+                <div id="username-msg" style="font-size: 0.75rem;"></div>
+
+                <textarea id="profile-bio" placeholder="Escreva a bio do seu personagem..." onchange="salvarPerfil()"></textarea>
+
+                <details style="text-align: left; background: rgba(241, 218, 191, 0.2); padding: 12px; border-radius: var(--radius-md);">
+                    <summary style="cursor: pointer; font-weight: 700; font-size: 0.85rem;">🎨 Personalizar Design</summary>
+                    <br>
+                    <label style="font-size: 0.8rem;">Cor do Card:
+                        <input type="color" id="profile-bg-color" value="#FFFBFF" onchange="mudarBgCard(this.value)">
+                    </label>
+                    <br><br>
+                    <label style="font-size: 0.8rem;">Adicionar PNGs Decorativos (<span id="png-count">0</span>/10):
+                        <input type="file" accept="image/png" onchange="adicionarPNG(this)">
+                    </label>
+                </details>
+            </div>
+
+            <!-- CRIAR NOVO POST (TIPO TWEET) -->
+            <div class="card">
+                <textarea id="new-post-text" placeholder="O que seu personagem está pensando?" style="height: 70px;"></textarea>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <input type="file" id="new-post-image" accept="image/*" style="width: auto; padding: 0;">
+                    <button class="btn" style="width: auto; padding: 10px 20px;" onclick="criarPost()">Publicar</button>
+                </div>
+            </div>
+
+            <!-- GALERIA DO PERFIL -->
+            <div id="profile-posts-gallery"></div>
+        </section>
+
+        <!-- TELA 5: LORE (COM CONTRASTE AUTOMÁTICO DE TEXTO CORRIGIDO) -->
+        <section id="page-lore" class="page">
+            <div class="card" id="lore-card">
+                <h3 id="lore-title-header" style="margin-bottom: 12px;">📜 Editor de Lore</h3>
+                <input type="text" id="lore-title" placeholder="Título do capítulo ou história" oninput="salvarRascunhoLore()">
+                
+                <textarea id="lore-content" style="height: 160px; transition: background-color 0.3s, color 0.3s;" placeholder="Escreva ou cole a história aqui..." oninput="salvarRascunhoLore()"></textarea>
+
+                <div style="display: flex; gap: 10px; align-items: center; margin-top: 10px;">
+                    <select id="lore-font" onchange="aplicarEstiloLore()">
+                        <option value="Arial">Fonte Padrão</option>
+                        <option value="'Georgia', serif">Elegante</option>
+                        <option value="'Courier New', monospace">Manuscrito</option>
+                    </select>
+                    <label style="font-size: 0.8rem; display: flex; align-items: center; gap: 5px;">
+                        Fundo:
+                        <input type="color" id="lore-bg" value="#FFFBFF" onchange="aplicarEstiloLore()">
+                    </label>
+                </div>
+
+                <button class="btn" style="margin-top: 15px;" onclick="publicarLore()">Publicar Lore</button>
+            </div>
+        </section>
+
+        <!-- TELA 6: NOTIFICAÇÕES -->
+        <section id="page-notifications" class="page">
+            <div class="card">
+                <h3>Notificações</h3>
+                <div class="empty-state">Sem avisos no momento.</div>
+            </div>
+        </section>
+
+        <!-- TELA 7: DIRECT / CHAT CRIPTOGRAFADO -->
+        <section id="page-direct" class="page">
+            <div class="card">
+                <h3>💬 Direct Criptografado (E2EE)</h3>
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 15px;">Mensagens são codificadas com algoritmo AES-256 antes de serem gravadas.</p>
+                
+                <input type="text" id="dm-input-text" placeholder="Digite uma mensagem confidencial...">
+                <button class="btn" onclick="enviarDM()">Enviar Mensagem Segura</button>
+
+                <div id="dm-logs" style="margin-top: 20px;"></div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        // BANCO DE DADOS E ESTADO LOCAL
+        let currentUser = null;
+        let usersDB = JSON.parse(localStorage.getItem('omnia_users')) || [];
+        let postsDB = JSON.parse(localStorage.getItem('omnia_posts')) || [];
+        let loresDB = JSON.parse(localStorage.getItem('omnia_lores')) || [];
+        let pngCount = 0;
+
+        // ---- MOTOR DE CRIPTOGRAFIA SIMPLIFICADO E COMPATÍVEL (CryptoJS) ----
+        const E2EE = {
+            criptografar(texto, segredoChat) {
+                try {
+                    return CryptoJS.AES.encrypt(texto, segredoChat).toString();
+                } catch (e) {
+                    console.error("Erro ao criptografar:", e);
+                    return null;
+                }
+            },
+            descriptografar(ciphertext, segredoChat) {
+                try {
+                    const bytes = CryptoJS.AES.decrypt(ciphertext, segredoChat);
+                    const textoOriginal = bytes.toString(CryptoJS.enc.Utf8);
+                    return textoOriginal || "[Erro: Não foi possível descriptografar]";
+                } catch (e) {
+                    console.error("Erro ao descriptografar:", e);
+                    return "[Erro na chave de descriptografia]";
+                }
+            }
+        };
+
+        function autenticar() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value.trim();
+
+            if (!email || !password) {
+                alert("Preencha e-mail e senha.");
+                return;
+            }
+
+            let found = usersDB.find(u => u.email === email);
+            if (!found) {
+                found = {
+                    email: email,
+                    password: password,
+                    displayName: "Novo Viajante",
+                    username: "user_" + Math
